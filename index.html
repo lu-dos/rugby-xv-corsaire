@@ -128,8 +128,8 @@ tbody tr:hover{background:rgba(198,40,57,.04)}
   <div class="brand">
     <div class="logo">XV</div>
     <div><h1>Rugby Perf V6</h1><p>XV Corsaire Saint-Malo</p></div>
+  <div id="saveStatus" style="margin-left:16px;font-size:.75rem;font-weight:600;transition:opacity .5s;opacity:0;"></div>
   </div>
-  <div style="margin:0 auto 0 16px;font-size:.75rem;transition:opacity .5s;" id="saveStatus"></div>
   <div class="nav-sec">Tableaux de bord</div>
   <button type="button" class="nb on" id="nav-dashboard" onclick="sv('dashboard')">Dashboard</button>
   <button type="button" class="nb" id="nav-coach" onclick="sv('coach')">Vue Coach</button>
@@ -498,77 +498,6 @@ tbody tr:hover{background:rgba(198,40,57,.04)}
   </div>
 </section>
 </main></div>
-<script type="module">
-// ===== FIREBASE FIRESTORE (module isolé) =====
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js";
-import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyAYbMu8MH1mz82hods8-N71K_MNDbQCndA",
-  authDomain: "rugby-xv-corsaire.firebaseapp.com",
-  projectId: "rugby-xv-corsaire",
-  storageBucket: "rugby-xv-corsaire.firebasestorage.app",
-  messagingSenderId: "448886490565",
-  appId: "1:448886490565:web:1c3d78a23d2365d0e237ac"
-};
-
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
-const docRef = doc(db, 'rugby', 'xvcorsaire');
-let saveTimeout = null;
-let ignoreNext = false;
-
-function showSaveStatus(msg, color){
-  var el = document.getElementById('saveStatus');
-  if(!el) return;
-  el.textContent = msg;
-  el.style.color = color;
-  el.style.opacity = '1';
-  setTimeout(function(){ el.style.opacity = '0'; }, 2500);
-}
-
-window.persist = function(){
-  if(saveTimeout) clearTimeout(saveTimeout);
-  saveTimeout = setTimeout(function(){
-    ignoreNext = true;
-    setDoc(docRef, {
-      data: JSON.stringify(window.D),
-      updatedAt: Date.now()
-    }).then(function(){
-      showSaveStatus('✓ Sauvegardé','#2fbf71');
-    }).catch(function(e){
-      console.error('Firebase save error', e);
-      showSaveStatus('⚠ Erreur sauvegarde','#c62839');
-    });
-  }, 1000);
-};
-
-window.loadData = function(){
-  showSaveStatus('⏳ Connexion…','#f2b544');
-  onSnapshot(docRef, function(snapshot){
-    if(ignoreNext){ ignoreNext = false; return; }
-    if(snapshot.exists()){
-      try{
-        var d = JSON.parse(snapshot.data().data);
-        Object.assign(window.D, d);
-        if(!window.D.muscu) window.D.muscu=[];
-        if(!window.D.anthro) window.D.anthro=[];
-        if(!window.D.injuries) window.D.injuries=[];
-      }catch(e){ console.error('Parse error', e); }
-    }
-    if(window.buildSel) window.buildSel();
-    if(window.computeAll) window.computeAll();
-    if(window.renderDashboard) window.renderDashboard();
-    showSaveStatus('✓ Synchronisé','#2fbf71');
-  }, function(err){
-    console.error('Firebase error', err);
-    showSaveStatus('⚠ Erreur Firebase — vérifiez les règles Firestore','#c62839');
-    if(window.buildSel) window.buildSel();
-    if(window.computeAll) window.computeAll();
-    if(window.renderDashboard) window.renderDashboard();
-  });
-};
-</script>
 <script>
 // ===== UTILS =====
 var ge=function(id){return document.getElementById(id);};
@@ -604,7 +533,7 @@ var IW={
 
 // ===== DATA MODEL =====
 var D={players:[],sessions:[],hoopers:[],injuries:[],anthro:[],muscu:[]};
-window.D = D; // exposé pour le module Firebase
+window.D=D;
 
 // ===== RPE LABELS =====
 var RPE_LBL=['Repos','Très léger','Léger','Modéré','Assez dur','Dur','Dur+','Très dur','Très dur+','Extrêmement dur','Maximum'];
@@ -720,6 +649,13 @@ function buildSel(){
   });
 }
 
+// ===== PERSIST =====
+function persist(){
+  if(window._fbSave) window._fbSave();
+}
+function loadData(){
+  // chargement géré par Firebase (voir script module en bas de page)
+}
 
 // ===== CRUD SÉANCES =====
 function doAddSession(){
@@ -731,7 +667,7 @@ function doAddSession(){
   var rec={id:Date.now(),pid:pid,date:ge('sDate').value,type:ge('sType').value,
     dur:dur,rpe:rpe,srpe:rpe*dur,role:ge('sRole').value,notes:ge('sNotes').value};
   D.sessions.push(rec);
-  computeAll();if(window.persist)window.persist();renderDashboard();
+  computeAll();persist();renderDashboard();
   ge('sNotes').value='';
   ge('sumSrpe').textContent='0 UA';
   document.querySelectorAll('#sRGrid .cbtn').forEach(function(x){x.className='cbtn';});
@@ -739,7 +675,7 @@ function doAddSession(){
 }
 function doDelSession(id){
   D.sessions=D.sessions.filter(function(s){return s.id!==id;});
-  computeAll();if(window.persist)window.persist();renderSessions();renderDashboard();
+  computeAll();persist();renderSessions();renderDashboard();
 }
 function renderSessions(){
   var h='<thead><tr><th>Date</th><th>Joueur</th><th>Type</th><th>Durée</th><th>RPE</th><th>sRPE</th><th>Rôle</th><th></th></tr></thead><tbody>';
@@ -768,11 +704,11 @@ function doAddHooper(){
     sleep:parseInt(ge('hSleep').value),energy:parseInt(ge('hEnergy').value),
     pf:parseInt(ge('hPF').value),total:t};
   D.hoopers.push(rec);
-  computeAll();if(window.persist)window.persist();renderHooper();
+  computeAll();persist();renderHooper();
 }
 function doDelHooper(id){
   D.hoopers=D.hoopers.filter(function(h){return h.id!==id;});
-  computeAll();if(window.persist)window.persist();renderHooper();
+  computeAll();persist();renderHooper();
 }
 function renderHooper(){
   // Alertes variation >= 10%
@@ -824,7 +760,7 @@ function doAddPlayer(){
     fat:parseFloat(ge('jFat').value)||0,
     load:0,ewma:1.0,mono:0,strain:0,strainAvg:0,hooper:15};
   D.players.push(rec);
-  buildSel();if(window.persist)window.persist();renderJoueurs();
+  buildSel();persist();renderJoueurs();
   ge('jLast').value='';ge('jFirst').value='';ge('jNum').value='';
 }
 function doDelPlayer(id){
@@ -835,13 +771,13 @@ function doDelPlayer(id){
   D.injuries=D.injuries.filter(function(i){return i.pid!==id;});
   D.anthro=D.anthro.filter(function(a){return a.pid!==id;});
   D.muscu=D.muscu.filter(function(m){return m.pid!==id;});
-  buildSel();if(window.persist)window.persist();renderJoueurs();
+  buildSel();persist();renderJoueurs();
 }
 function doEditPlayer(id){
   var p=D.players.find(function(x){return x.id===id;}); if(!p) return;
   var avails=['Apte','Restriction','Blessé'];
   var nav=prompt('Disponibilité (Apte / Restriction / Blessé) :',p.avail);
-  if(nav&&avails.indexOf(nav)!==-1){p.avail=nav;if(window.persist)window.persist();renderJoueurs();}
+  if(nav&&avails.indexOf(nav)!==-1){p.avail=nav;persist();renderJoueurs();}
 }
 function renderJoueurs(){
   buildSel();
@@ -870,7 +806,7 @@ function doUpdateAnthro(){
   p.weight=w;
   if(ht>0) p.h=ht;
   D.anthro.push({id:Date.now(),pid:pid,date:new Date().toISOString().split('T')[0],weight:w,height:ht||p.h});
-  computeAll();if(window.persist)window.persist();renderAnthro();renderAnthroKpis();
+  computeAll();persist();renderAnthro();renderAnthroKpis();
 }
 function renderAnthro(){
   buildSel();
@@ -937,7 +873,7 @@ function doSaveMuscu(){
   D.muscu.push(rec);
   var p=D.players.find(function(x){return x.id===pid;});
   if(p){if(rec.bench) p.bench=rec.bench; if(rec.squat) p.squat=rec.squat;}
-  computeAll();if(window.persist)window.persist();renderMuscu();
+  computeAll();persist();renderMuscu();
   alert('Fiche musculation enregistrée pour '+pname(pid));
 }
 function renderMuscu(){
@@ -968,11 +904,11 @@ function doAddInjury(){
   D.injuries.push(rec);
   var p=D.players.find(function(x){return x.id===pid;});
   if(p&&rec.avail==='Indisponible') p.avail='Blessé';
-  computeAll();if(window.persist)window.persist();renderBlessures();
+  computeAll();persist();renderBlessures();
 }
 function doDelInjury(id){
   D.injuries=D.injuries.filter(function(i){return i.id!==id;});
-  if(window.persist)window.persist();renderBlessures();
+  persist();renderBlessures();
 }
 function renderBlessures(){
   buildSel();
@@ -1124,7 +1060,7 @@ function renderJson(){
   if(ge('jsonDump')) ge('jsonDump').value=JSON.stringify(D,null,2);
 }
 function doSaveLocal(){
-  if(window.persist)window.persist();
+  persist();
   alert('Sauvegarde locale effectuée.');
 }
 function doExportJson(){
@@ -1296,7 +1232,7 @@ function doReset(){
       cmjH:Math.random()*15+30,cmjP:Math.floor(Math.random()*1000)+3500,cmjRsi:Math.random()*0.5+1.0,
       f0:Math.random()*5+18,v0:Math.random()*1+3,pmax:Math.random()*5+15});
   });
-  computeAll();if(window.persist)window.persist();
+  computeAll();persist();
   sv('dashboard');
 }
 </script>
@@ -1396,7 +1332,7 @@ function renderAnthro(){
 <script>
 // ===== INIT =====
 window.addEventListener('DOMContentLoaded', function(){
-  // loadData() est géré plus bas (async, via module Firebase)
+  loadData();
   if(!D.muscu) D.muscu=[];
 
   // Date par défaut = aujourd'hui
@@ -1453,24 +1389,99 @@ window.addEventListener('DOMContentLoaded', function(){
   var mpl=ge('mPlayer');
   if(mpl) mpl.addEventListener('change',showIW);
 
-  // Exposition sur window pour le module Firebase
+  // Exposition pour le module Firebase
   window.buildSel = buildSel;
   window.computeAll = computeAll;
   window.renderDashboard = renderDashboard;
 
-  // loadData() est défini dans le module Firebase — on attend qu'il soit prêt
-  setTimeout(function(){
-    if(typeof window.loadData === 'function'){
-      window.loadData();
-    } else {
-      // Fallback si le module n'a pas encore chargé
-      buildSel(); computeAll(); renderDashboard();
-    }
-  }, 300);
+  buildSel();
+  computeAll();
+
+  // Render dashboard par défaut
+  renderDashboard();
 
   // Autosave toutes les 2 minutes
-  setInterval(function(){ if(typeof window.persist==='function') window.if(window.persist)window.persist(); },120000);
+  setInterval(function(){persist();},120000);
 });
 </script>
 
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js";
+import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAYbMu8MH1mz82hods8-N71K_MNDbQCndA",
+  authDomain: "rugby-xv-corsaire.firebaseapp.com",
+  projectId: "rugby-xv-corsaire",
+  storageBucket: "rugby-xv-corsaire.firebasestorage.app",
+  messagingSenderId: "448886490565",
+  appId: "1:448886490565:web:1c3d78a23d2365d0e237ac"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const docRef = doc(db, 'rugby', 'xvcorsaire');
+
+let saveTimer = null;
+let isSaving = false;
+
+window._fbSave = function() {
+  if(saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(function() {
+    isSaving = true;
+    setDoc(docRef, {
+      data: JSON.stringify(window.D),
+      ts: Date.now()
+    }).then(function() {
+      isSaving = false;
+      showStatus('✓ Sauvegardé', '#2fbf71');
+    }).catch(function(e) {
+      isSaving = false;
+      console.error('Firebase save error:', e);
+      showStatus('⚠ Erreur sauvegarde', '#c62839');
+    });
+  }, 800);
+};
+
+function showStatus(msg, color) {
+  var el = document.getElementById('saveStatus');
+  if(!el) return;
+  el.textContent = msg;
+  el.style.color = color;
+  el.style.opacity = '1';
+  setTimeout(function(){ el.style.opacity = '0'; }, 2500);
+}
+
+function applyData(raw) {
+  try {
+    var d = JSON.parse(raw);
+    var D = window.D;
+    D.players   = d.players   || [];
+    D.sessions  = d.sessions  || [];
+    D.hoopers   = d.hoopers   || [];
+    D.injuries  = d.injuries  || [];
+    D.anthro    = d.anthro    || [];
+    D.muscu     = d.muscu     || [];
+  } catch(e) {
+    console.error('Parse error:', e);
+  }
+}
+
+onSnapshot(docRef, function(snap) {
+  if(isSaving) return;
+  if(snap.exists()) {
+    applyData(snap.data().data);
+  }
+  if(window.buildSel)        window.buildSel();
+  if(window.computeAll)      window.computeAll();
+  if(window.renderDashboard) window.renderDashboard();
+  showStatus('✓ Synchronisé', '#2fbf71');
+}, function(err) {
+  console.error('Firebase listener error:', err);
+  showStatus('⚠ Erreur Firebase: ' + err.message, '#c62839');
+});
+
+showStatus('⏳ Connexion…', '#f2b544');
+</script>
 </body></html>
